@@ -23,6 +23,21 @@ function logServerAlerts(reason, alerts) {
   else if (alerts?.error) console.warn(`[Nexus Sentinal] server alerts (${reason}) failed: ${alerts.error}`);
 }
 
+// NEXUS_GAME_SERVERS_TOPIC (optional): keeps the #game-servers channel topic on this
+// text. Unset means the topic is left alone. A failed edit never stops the panel.
+async function reconcileGameServersTopic(channel, env = process.env) {
+  const desired = String(env.NEXUS_GAME_SERVERS_TOPIC || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 1000);
+  if (!desired || typeof channel?.setTopic !== 'function') return { updated: false };
+  if (String(channel.topic || '') === desired) return { updated: false };
+  try {
+    await channel.setTopic(desired, 'Nexus Sentinal: keep the game-servers directory topic current');
+    return { updated: true };
+  } catch (error) {
+    console.warn(`[Nexus Sentinal] game-servers topic update failed: ${String(error?.message || error).replace(/[\r\n]+/g, ' ').slice(0, 160)}`);
+    return { updated: false };
+  }
+}
+
 async function refreshGameServersPanel(client, config = {}, options = {}) {
   const env = options.env || process.env;
   const guildId = String(config?.discord?.guildId || '');
@@ -54,6 +69,7 @@ async function refreshGameServersPanel(client, config = {}, options = {}) {
   const backend = options.backend || new BackendClient(config);
   const channelResult = await ensureGameServersChannel(guild);
   if (!channelResult.channel) return { ...liveResult, skipped: 'information-category-missing' };
+  const topicResult = await reconcileGameServersTopic(channelResult.channel, env);
 
   const registry = await backend.trackedServers();
   if (registry?.ok === false || Number(registry?.status || 200) >= 400) {
@@ -73,6 +89,7 @@ async function refreshGameServersPanel(client, config = {}, options = {}) {
     ...liveResult,
     channelId: String(channelResult.channel.id || ''),
     channelCreated: Boolean(channelResult.created),
+    topicUpdated: topicResult.updated,
     channelMoved: Boolean(channelResult.moved),
     tracked: Array.isArray(publicServers) ? publicServers.length : 0,
     privateTracked: Array.isArray(privateServers) ? privateServers.length : 0,
@@ -123,6 +140,7 @@ function installGameServersExtension() {
 }
 
 module.exports = {
+  reconcileGameServersTopic,
   INITIAL_DELAY_MS,
   REFRESH_MS,
   refreshGameServersPanel,
