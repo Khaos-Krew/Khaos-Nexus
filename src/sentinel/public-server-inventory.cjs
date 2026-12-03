@@ -440,9 +440,22 @@ function appendEnvMinecraftRows(rows, env) {
   foldNexusCraftGroup(rows, entries, env);
 }
 
+// NEXUS_CRAFT_RETIRED_PANEL_HOSTS (comma list of hostnames) hides a saved Craft
+// status panel whose host was shut down, so the public list stops showing it
+// without touching the saved Craft state.
+function retiredPanelHosts(env = {}) {
+  return new Set(clean(env.NEXUS_CRAFT_RETIRED_PANEL_HOSTS, 600).toLowerCase().split(',').map((item) => item.trim()).filter(Boolean));
+}
+
+function visibleStatusPanel(store, env = {}) {
+  const panel = store && typeof store.getStatusPanel === 'function' ? store.getStatusPanel() : null;
+  if (!panel?.host) return panel;
+  return retiredPanelHosts(env).has(clean(panel.host, 255).toLowerCase()) ? null : panel;
+}
+
 function collectCraftRows(store, env = {}) {
   const rows = [];
-  const panel = store && typeof store.getStatusPanel === 'function' ? store.getStatusPanel() : null;
+  const panel = visibleStatusPanel(store, env);
   if (!panel?.host) {
     const fallback = envCraftRow(env);
     if (fallback) rows.push(fallback);
