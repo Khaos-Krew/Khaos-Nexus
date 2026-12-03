@@ -74,3 +74,17 @@ test('without the retired-host setting the saved panel still shows', () => {
   const rows = collect({ NEXUS_ARK_ENABLED: 'false', NEXUS_MINECRAFT_PUBLIC_SERVERS: servers });
   assert.ok(JSON.stringify(rows).includes('play.example.com'));
 });
+
+test('game-servers topic follows NEXUS_GAME_SERVERS_TOPIC and is left alone when unset', async () => {
+  const { reconcileGameServersTopic } = require('../src/sentinel/game-servers-extension.cjs');
+  const calls = [];
+  const channel = { topic: 'Skyblock: ONLINE (old) | text', setTopic: async (value) => { calls.push(value); } };
+  assert.deepEqual(await reconcileGameServersTopic(channel, {}), { updated: false });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await reconcileGameServersTopic(channel, { NEXUS_GAME_SERVERS_TOPIC: 'Official servers.' }), { updated: true });
+  assert.deepEqual(calls, ['Official servers.']);
+  channel.topic = 'Official servers.';
+  assert.deepEqual(await reconcileGameServersTopic(channel, { NEXUS_GAME_SERVERS_TOPIC: 'Official servers.' }), { updated: false });
+  const broken = { topic: '', setTopic: async () => { throw new Error('Missing Permissions'); } };
+  assert.deepEqual(await reconcileGameServersTopic(broken, { NEXUS_GAME_SERVERS_TOPIC: 'x' }), { updated: false });
+});
