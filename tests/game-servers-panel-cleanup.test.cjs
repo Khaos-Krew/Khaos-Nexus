@@ -50,3 +50,27 @@ test('proxy version text is never shown when no version is configured', async ()
   assert.equal(live.servers[0].name, 'Skyblock');
   assert.ok(!live.servers[0].mcVersion);
 });
+
+test('a retired Craft panel host drops off the list and the real server is labelled', () => {
+  const rows = collect({
+    NEXUS_ARK_ENABLED: 'false',
+    NEXUS_CRAFT_PUBLIC_NAME: 'Minecraft',
+    NEXUS_CRAFT_PUBLIC_JOIN: '203.0.113.5:25588',
+    NEXUS_CRAFT_PUBLIC_PACK: 'All the Mons',
+    NEXUS_CRAFT_PUBLIC_PACK_VERSION: '2.2.1',
+    NEXUS_CRAFT_RETIRED_PANEL_HOSTS: 'Play.Example.com',
+    NEXUS_MINECRAFT_PUBLIC_SERVERS: JSON.stringify([{ name: 'All the Mons 2.2.1', mcVersion: '1.21.1' }])
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].servers.length, 1);
+  const [atm] = rows[0].servers;
+  assert.equal(atm.name, 'All the Mons 2.2.1');
+  assert.equal(atm.mcVersion, '1.21.1');
+  assert.deepEqual(atm.joins, ['Java 203.0.113.5:25588']);
+  assert.ok(!JSON.stringify(rows).includes('play.example.com'));
+});
+
+test('without the retired-host setting the saved panel still shows', () => {
+  const rows = collect({ NEXUS_ARK_ENABLED: 'false', NEXUS_MINECRAFT_PUBLIC_SERVERS: servers });
+  assert.ok(JSON.stringify(rows).includes('play.example.com'));
+});
