@@ -94,7 +94,7 @@ async function ensureAnomalyChannel(guild) {
   const channels = await guild.channels.fetch();
   let channel = channels.find((item) => item.type === ChannelType.GuildText && String(item.name).toLowerCase() === 'nexus-anomalies');
   if (channel) return { channel, created: false };
-  const parent = channels.find((item) => item.type === ChannelType.GuildCategory && /\bark\b/i.test(String(item.name))) || channels.find((item) => item.type === ChannelType.GuildCategory && /nexus hq/i.test(String(item.name)));
+  const parent = channels.find((item) => item.type === ChannelType.GuildCategory && /^\W*games\W*$/i.test(String(item.name))) || channels.find((item) => item.type === ChannelType.GuildCategory && /\bark\b/i.test(String(item.name))) || channels.find((item) => item.type === ChannelType.GuildCategory && /nexus hq/i.test(String(item.name)));
   channel = await guild.channels.create({ name: 'nexus-anomalies', type: ChannelType.GuildText, ...(parent ? { parent: String(parent.id) } : {}), topic: 'Coordinate-free Shiny and Nexus Anomaly lifecycle alerts maintained by Nexus Sentinel.', reason: 'Nexus Sentinel anomaly lifecycle feed' });
   return { channel, created: true };
 }

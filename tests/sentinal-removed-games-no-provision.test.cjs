@@ -11,6 +11,9 @@ const { ROADMAP_GAME_MODULES } = require('../src/sentinel/roadmap-game-module-re
 const {
   NO_PROVISION_CHANNEL_MODULES,
   NO_PROVISION_CHANNEL_MODULE_IDS,
+  REMOVED_GAME_MODULE_IDS,
+  CONSOLIDATED_GAME_MODULES,
+  isRemovedGameModule,
   MODULE_CHANNELS_NOT_PROVISIONED,
   isNoProvisionChannelModule,
   isModuleChannelsNotProvisionedError
@@ -66,23 +69,32 @@ function fakeState() {
   };
 }
 
-test('AUTO_PROVISION_MODULES only auto-provisions Diablo IV (CoD/DbD removed)', () => {
-  assert.deepEqual([...AUTO_PROVISION_MODULES], ['diablo4']);
+const CONSOLIDATED_KEYS = ['minecraft', 'ark', 'destiny2', 'diablo4', 'palworld', 'pokemongo', 'division2', 'warframe'];
+
+test('AUTO_PROVISION_MODULES is empty: every game lives in the single GAMES category', () => {
+  assert.deepEqual([...AUTO_PROVISION_MODULES], []);
   assert.ok(Object.isFrozen(AUTO_PROVISION_MODULES));
-  for (const id of AUTO_PROVISION_MODULES) assert.equal(isNoProvisionChannelModule(id), false);
 });
 
 test('no-provision list maps every removed game to a real module key', () => {
-  assert.deepEqual([...NO_PROVISION_CHANNEL_MODULE_IDS].sort(), [...REMOVED_GAME_KEYS].sort());
+  assert.deepEqual([...REMOVED_GAME_MODULE_IDS].sort(), [...REMOVED_GAME_KEYS].sort());
+  assert.deepEqual([...NO_PROVISION_CHANNEL_MODULE_IDS].sort(), [...REMOVED_GAME_KEYS, ...CONSOLIDATED_KEYS].sort());
+  assert.deepEqual(Object.keys(CONSOLIDATED_GAME_MODULES).sort(), [...CONSOLIDATED_KEYS].sort());
   const roadmapIds = new Set(ROADMAP_GAME_MODULES.map((module) => module.id));
   for (const id of REMOVED_GAME_KEYS) {
     assert.ok(CATALOG_IDS.has(id) || roadmapIds.has(id), `${id} must exist in the catalog or roadmap registry`);
     assert.ok(NO_PROVISION_CHANNEL_MODULES[id]);
   }
-  // Untouched games stay provisionable.
-  for (const id of ['ark', 'warframe', 'diablo4', 'minecraft', 'division2', 'pokemongo', 'palworld']) {
-    assert.equal(isNoProvisionChannelModule(id), false, id);
+  // The consolidated games are blocked from provisioning but are not "removed":
+  // their feeds, consoles and panels keep running in the GAMES category.
+  for (const id of CONSOLIDATED_KEYS) {
+    assert.equal(isNoProvisionChannelModule(id), true, id);
+    assert.equal(isRemovedGameModule(id), false, id);
   }
+  // The opt-in env flag lets the consolidated games provision again (not the removed ones).
+  const optIn = { SENTINAL_REPROVISION_GAME_CATEGORIES: 'true' };
+  for (const id of CONSOLIDATED_KEYS) assert.equal(isNoProvisionChannelModule(id, optIn), false, id);
+  assert.equal(isNoProvisionChannelModule('rust', optIn), true);
   assert.equal(isNoProvisionChannelModule(' RUST '), true);
 });
 
@@ -97,13 +109,26 @@ test('ModuleProvisioner.provision and category refuse listed modules without tou
   }
 });
 
-test('ModuleProvisioner.category still creates categories for non-listed modules (control)', async () => {
-  const guild = fakeGuild();
+test('consolidated games never recreate their category or channels; the opt-in flag restores provisioning (control)', async () => {
+  const guild = fakeGuild([{ id: 'games-1', name: '🎮 GAMES', type: ChannelType.GuildCategory }]);
   const provisioner = new ModuleProvisioner({ state: fakeState(), config: {} });
-  const result = await provisioner.category(guild, 'diablo4');
-  assert.equal(result.created, true);
-  assert.equal(guild.creates.length, 1);
-  assert.equal(guild.creates[0].type, ChannelType.GuildCategory);
+  for (const id of CONSOLIDATED_KEYS.filter((key) => CATALOG_IDS.has(key))) {
+    await assert.rejects(provisioner.category(guild, id), (error) => isModuleChannelsNotProvisionedError(error));
+    await assert.rejects(provisioner.provision(guild, id), (error) => isModuleChannelsNotProvisionedError(error));
+  }
+  assert.equal(guild.creates.length, 0);
+
+  const previous = process.env.SENTINAL_REPROVISION_GAME_CATEGORIES;
+  process.env.SENTINAL_REPROVISION_GAME_CATEGORIES = 'true';
+  try {
+    const result = await provisioner.category(guild, 'diablo4');
+    assert.equal(result.created, true);
+    assert.equal(guild.creates.length, 1);
+    assert.equal(guild.creates[0].type, ChannelType.GuildCategory);
+  } finally {
+    if (previous === undefined) delete process.env.SENTINAL_REPROVISION_GAME_CATEGORIES;
+    else process.env.SENTINAL_REPROVISION_GAME_CATEGORIES = previous;
+  }
 });
 
 test('bot /nexus repair, repair-all and setup paths (all funnel through provisioner.provision) create nothing for listed modules', async () => {
@@ -168,11 +193,11 @@ test('module auto-provision extension never queues listed modules and its catego
     assert.equal(pending.includes(id), false, `${id} pending`);
     assert.equal(blocked.some((item) => item.moduleId === id), false, `${id} blocked`);
   }
-  assert.ok(pending.includes('warframe'));
+  for (const id of CONSOLIDATED_KEYS) assert.equal(pending.includes(id), false, `${id} pending`);
 
   const guild = fakeGuild();
   const provisioner = new ModuleProvisioner({ state: fakeState(), config: { modules } });
-  for (const id of LISTED_CATALOG_IDS) {
+  for (const id of [...LISTED_CATALOG_IDS, ...CONSOLIDATED_KEYS.filter((key) => CATALOG_IDS.has(key))]) {
     await assert.rejects(bootstrapCategoryAccess(guild, provisioner, id, 'role-1'), (error) => isModuleChannelsNotProvisionedError(error));
   }
   assert.equal(guild.creates.length, 0);
@@ -186,4 +211,27 @@ test('game access roles and the module access menu still include the removed gam
   const fromExample = new Set(enabledAccessDefinitions(exampleConfig).map((definition) => definition.moduleId));
   for (const id of LISTED_CATALOG_IDS) assert.ok(fromExample.has(id), `${id} missing with config.example.json`);
   for (const id of LISTED_CATALOG_IDS) assert.notEqual(exampleConfig.modules?.[id]?.enabled, false, `${id} must not be disabled`);
+});
+
+test('#nexus-anomalies is reused where it is and, if missing, is created in GAMES without making a category', async () => {
+  const { ensureAnomalyChannel } = require('../src/sentinel/ark-shiny-anomaly.cjs');
+  const existing = fakeGuild([
+    { id: 'games-1', name: '🎮 GAMES', type: ChannelType.GuildCategory },
+    { id: 'ark-1', name: 'ARK Survival Ascended 🦖', type: ChannelType.GuildCategory },
+    { id: 'an-1', name: 'nexus-anomalies', type: ChannelType.GuildText, parentId: 'games-1' }
+  ]);
+  const found = await ensureAnomalyChannel(existing);
+  assert.equal(found.created, false);
+  assert.equal(found.channel.id, 'an-1');
+  assert.equal(existing.creates.length, 0);
+
+  const missing = fakeGuild([
+    { id: 'ark-1', name: 'ARK Survival Ascended 🦖', type: ChannelType.GuildCategory },
+    { id: 'games-1', name: '🎮 GAMES', type: ChannelType.GuildCategory }
+  ]);
+  const made = await ensureAnomalyChannel(missing);
+  assert.equal(made.created, true);
+  assert.equal(missing.creates.length, 1);
+  assert.equal(missing.creates[0].type, ChannelType.GuildText);
+  assert.equal(missing.creates[0].parent, 'games-1');
 });

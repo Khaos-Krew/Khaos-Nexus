@@ -330,6 +330,15 @@ test('category gate says not configured until the category id is set', async () 
   const inside = decideCategory({ NEXUS_CRAFT_DISCORD_CATEGORY_ID: CATEGORY }, CATEGORY);
   assert.equal(inside.allow, true);
 
+  // A comma/space separated list lets /mc work in a consolidated GAMES category.
+  const GAMES = '1579965297606139974';
+  const listEnv = { NEXUS_CRAFT_DISCORD_CATEGORY_ID: `${GAMES}, ${CATEGORY}` };
+  assert.equal(decideCategory(listEnv, GAMES).allow, true);
+  assert.equal(decideCategory(listEnv, CATEGORY).allow, true);
+  assert.equal(decideCategory(listEnv, STRANGER).allow, false);
+  assert.equal(decideCategory({ NEXUS_CRAFT_DISCORD_CATEGORY_ID: `${GAMES},nope` }, GAMES).code, 'invalid');
+  assert.equal(decideCategory({ NEXUS_CRAFT_DISCORD_CATEGORY_ID: GAMES }, GAMES).allow, true);
+
   const replies = [];
   const interaction = {
     guildId: '100000000000000001',

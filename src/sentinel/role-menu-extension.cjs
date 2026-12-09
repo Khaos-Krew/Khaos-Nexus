@@ -14,7 +14,8 @@ const { createCoalescingRunner } = require('./coalescing-runner.cjs');
 const { notifyRoleMenuStartupComplete } = require('./role-order-extension.cjs');
 
 const INSTALLED = Symbol.for('khaos.nexus.moduleAccessRoles.extension');
-const AUTO_PROVISION_MODULES = Object.freeze(['diablo4']);
+// Empty on purpose: every game now lives in the single GAMES category (2026-12-08).
+const AUTO_PROVISION_MODULES = Object.freeze([]);
 
 function installManageableRoleFallback(manager, state) {
   const original = manager.ensureAccessRole.bind(manager);

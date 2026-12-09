@@ -1,5 +1,9 @@
 'use strict';
 
+// These layout tests exercise per-game provisioning, which is blocked by default
+// after the 2026-12-08 games consolidation. The env flag is the supported opt-in.
+process.env.SENTINAL_REPROVISION_GAME_CATEGORIES = 'true';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
