@@ -5,12 +5,14 @@ const { PermissionFlagsBits } = require('discord.js');
 const NOT_CONFIGURED = 'Nexus Craft is not configured. Set NEXUS_CRAFT_DISCORD_CATEGORY_ID.';
 const OUTSIDE = 'Use Nexus Craft in its Discord category.';
 
+// NEXUS_CRAFT_DISCORD_CATEGORY_ID may hold one category id or a comma/space
+// separated list (for example the GAMES category). `id` is the first entry.
 function readCraftCategory(env = process.env) {
   const raw = env.NEXUS_CRAFT_DISCORD_CATEGORY_ID;
-  if (raw === undefined || String(raw).trim() === '') return { id: '', code: 'unset' };
-  const id = String(raw).trim();
-  if (!/^\d{17,20}$/.test(id)) return { id: '', code: 'invalid' };
-  return { id, code: 'set' };
+  if (raw === undefined || String(raw).trim() === '') return { id: '', ids: [], code: 'unset' };
+  const ids = String(raw).split(/[\s,;]+/).map((value) => value.trim()).filter(Boolean);
+  if (!ids.length || !ids.every((id) => /^\d{17,20}$/.test(id))) return { id: '', ids: [], code: 'invalid' };
+  return { id: ids[0], ids, code: 'set' };
 }
 
 function readAllowedChannelIds(env = process.env) {
@@ -44,7 +46,7 @@ function canBypassCraftCategory(interaction, config = {}, env = process.env) {
 function decideCategory(env, channelCategoryId, extras = {}) {
   const config = readCraftCategory(env);
   if (!config.id) return { allow: false, code: config.code, message: NOT_CONFIGURED };
-  if (String(channelCategoryId || '') === config.id) return { allow: true, code: 'allow', message: '' };
+  if (config.ids.includes(String(channelCategoryId || ''))) return { allow: true, code: 'allow', message: '' };
   const channelId = String(extras.channelId || channelIdOf(extras.interaction) || '');
   if (channelId && readAllowedChannelIds(env).includes(channelId)) {
     return { allow: true, code: 'allowlist', message: '' };

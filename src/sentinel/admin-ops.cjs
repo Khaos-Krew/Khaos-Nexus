@@ -5,7 +5,7 @@ const { envSecret } = require('../shared/config.cjs');
 const { MODULES, getModule } = require('../backend/modules/catalog.cjs');
 const { NEXUS_RANKS, highestRankForEntitlements, rankRoleIds } = require('../shared/ranks.cjs');
 const { inspectModuleLayout } = require('./module-inspector.cjs');
-const { arkModuleRetired, isNoProvisionChannelModule, isModuleChannelsNotProvisionedError } = require('./no-provision-modules.cjs');
+const { arkModuleRetired, isNoProvisionChannelModule, isRemovedGameModule, isModuleChannelsNotProvisionedError } = require('./no-provision-modules.cjs');
 
 const REQUIRED_PERMISSIONS = Object.freeze([
   ['administrator', 'Administrator', PermissionFlagsBits.Administrator],
@@ -195,7 +195,7 @@ class SentinalAdminOps {
     const modules = [];
     for (const id of ids) {
       const module = getModule(id);
-      if (!module || module.console === false || isNoProvisionChannelModule(id) || (id === 'ark' && arkModuleRetired(config))) continue;
+      if (!module || module.console === false || isRemovedGameModule(id) || (id === 'ark' && arkModuleRetired(config))) continue;
       try {
         const message = await this.ensureConsole(id);
         modules.push({ moduleId: id, name: module.name, ok: Boolean(message), messageId: message ? String(message.id) : '', channelId: message ? String(message.channelId || message.channel?.id || '') : '' });
